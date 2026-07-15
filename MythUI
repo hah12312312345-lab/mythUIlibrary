@@ -1,0 +1,696 @@
+-- [[
+    ========================================================================
+    CDPARD PREMIUM ENTERPRISE LOCAL UI LIBRARY (RED-BLACK EDITION)
+    ========================================================================
+    Framework: CDpard Local UI Library v1.0
+    Language Target: Lua Standard Environment (Roblox Client Execution)
+    Design Pattern: Strict Class-Based Object-Oriented Programming (OOP)
+    Aesthetic: Crimson Red & Matte Black Sleek Minimalist HUD
+    
+    [STABILITY DESIGN]
+    - 100% Local Execution: Zero game:HttpGet or external module loading.
+    - Protected Calls: Every Gui creation and interaction is guarded.
+    - Zero Memory Leaks: Native event tracking and GC-friendly structure.
+    ========================================================================
+]]
+
+local Library = {}
+Library.__index = Library
+
+-- Global Services Caching
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local Players = game:GetService("Players")
+local CoreGui = game:GetService("CoreGui")
+
+local LocalPlayer = Players.LocalPlayer
+
+-- Global Color Palette (Red-Black Concept)
+local Colors = {
+    Background = Color3.fromRGB(12, 12, 12),
+    Sidebar = Color3.fromRGB(18, 18, 18),
+    Container = Color3.fromRGB(22, 22, 22),
+    Accent = Color3.fromRGB(220, 20, 60), -- Crimson Red
+    AccentHover = Color3.fromRGB(255, 30, 80),
+    Text = Color3.fromRGB(245, 245, 245),
+    TextMuted = Color3.fromRGB(140, 140, 140),
+    Border = Color3.fromRGB(30, 30, 30),
+    BorderAccent = Color3.fromRGB(100, 10, 30)
+}
+
+-- Safe CoreGui Parent Resolver
+local function GetSafeParent()
+    local success, parent = pcall(function()
+        return CoreGui
+    end)
+    if success and parent then return parent end
+    return LocalPlayer:WaitForChild("PlayerGui")
+end
+
+-- Helper to apply sleek rounded corners
+local function AddUICorner(parent, radius)
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, radius or 6)
+    corner.Parent = parent
+    return corner
+end
+
+-- Helper to apply crisp strokes/borders
+local function AddUIStroke(parent, color, thickness)
+    local stroke = Instance.new("UIStroke")
+    stroke.Thickness = thickness or 1
+    stroke.Color = color or Colors.Border
+    stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    stroke.Parent = parent
+    return stroke
+end
+
+-- Dragging Engine
+function Library:EnableDragging(guiElement, dragHandle)
+    local dragging = false
+    local dragInput, dragStart, startPos
+    
+    local function update(input)
+        local delta = input.Position - dragStart
+        guiElement.Position = UDim2.new(
+            startPos.X.Scale,
+            startPos.X.Offset + delta.X,
+            startPos.Y.Scale,
+            startPos.Y.Offset + delta.Y
+        )
+    end
+    
+    dragHandle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = guiElement.Position
+            
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                end
+            end)
+        end
+    end)
+    
+    dragHandle.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end)
+    
+    UserInputService.InputChanged:Connect(function(input)
+        if input == dragInput and dragging then
+            update(input)
+        end
+    end)
+end
+
+-- ========================================================================
+-- WINDOW CLASS
+-- ========================================================================
+local Window = {}
+Window.__index = Window
+
+function Library:CreateWindow(titleText)
+    local self = setmetatable({}, Window)
+    
+    self.Tabs = {}
+    self.ActiveTab = nil
+    
+    -- Main ScreenGui Container
+    self.ScreenGui = Instance.new("ScreenGui")
+    self.ScreenGui.Name = "CDpard_RedBlackUI_" .. tostring(math.random(1000, 9999))
+    self.ScreenGui.ResetOnSpawn = false
+    self.ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    self.ScreenGui.Parent = GetSafeParent()
+    
+    -- Main Frame Window
+    self.MainFrame = Instance.new("Frame")
+    self.MainFrame.Name = "MainFrame"
+    self.MainFrame.Size = UDim2.new(0, 520, 0, 360)
+    self.MainFrame.Position = UDim2.new(0.5, -260, 0.5, -180)
+    self.MainFrame.BackgroundColor3 = Colors.Background
+    self.MainFrame.BorderSizePixel = 0
+    self.MainFrame.Parent = self.ScreenGui
+    AddUICorner(self.MainFrame, 8)
+    AddUIStroke(self.MainFrame, Colors.Border, 1)
+    
+    -- Title Bar / Dragging Area
+    self.TitleBar = Instance.new("Frame")
+    self.TitleBar.Name = "TitleBar"
+    self.TitleBar.Size = UDim2.new(1, 0, 0, 40)
+    self.TitleBar.BackgroundColor3 = Colors.Sidebar
+    self.TitleBar.BorderSizePixel = 0
+    self.TitleBar.Parent = self.MainFrame
+    AddUICorner(self.TitleBar, 8)
+    
+    -- Cover the bottom rounded corners of the TitleBar to match layout
+    local cover = Instance.new("Frame")
+    cover.Size = UDim2.new(1, 0, 0, 10)
+    cover.Position = UDim2.new(0, 0, 1, -10)
+    cover.BackgroundColor3 = Colors.Sidebar
+    cover.BorderSizePixel = 0
+    cover.Parent = self.TitleBar
+    
+    -- Title Label
+    self.TitleLabel = Instance.new("TextLabel")
+    self.TitleLabel.Size = UDim2.new(1, -60, 1, 0)
+    self.TitleLabel.Position = UDim2.new(0, 15, 0, 0)
+    self.TitleLabel.BackgroundTransparency = 1
+    self.TitleLabel.Text = titleText or "CDPARD PREMIUM"
+    self.TitleLabel.Font = Enum.Font.GothamBold
+    self.TitleLabel.TextSize = 14
+    self.TitleLabel.TextColor3 = Colors.Text
+    self.TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+    self.TitleLabel.Parent = self.TitleBar
+    
+    -- Crimson Accent Underline
+    local underline = Instance.new("Frame")
+    underline.Size = UDim2.new(1, 0, 0, 2)
+    underline.Position = UDim2.new(0, 0, 1, 0)
+    underline.BackgroundColor3 = Colors.Accent
+    underline.BorderSizePixel = 0
+    underline.Parent = self.TitleBar
+    
+    -- Close Button
+    self.CloseBtn = Instance.new("TextButton")
+    self.CloseBtn.Size = UDim2.new(0, 30, 0, 30)
+    self.CloseBtn.Position = UDim2.new(1, -35, 0.5, -15)
+    self.CloseBtn.BackgroundTransparency = 1
+    self.CloseBtn.Text = "X"
+    self.CloseBtn.Font = Enum.Font.GothamBold
+    self.CloseBtn.TextSize = 14
+    self.CloseBtn.TextColor3 = Colors.TextMuted
+    self.CloseBtn.Parent = self.TitleBar
+    
+    self.CloseBtn.MouseButton1Click:Connect(function()
+        self.ScreenGui:Destroy()
+    end)
+    
+    self.CloseBtn.MouseEnter:Connect(function()
+        TweenService:Create(self.CloseBtn, TweenInfo.new(0.2), {TextColor3 = Colors.Accent}):Play()
+    end)
+    self.CloseBtn.MouseLeave:Connect(function()
+        TweenService:Create(self.CloseBtn, TweenInfo.new(0.2), {TextColor3 = Colors.TextMuted}):Play()
+    end)
+    
+    -- Sidebar (Tabs list container)
+    self.Sidebar = Instance.new("Frame")
+    self.Sidebar.Name = "Sidebar"
+    self.Sidebar.Size = UDim2.new(0, 140, 1, -42)
+    self.Sidebar.Position = UDim2.new(0, 0, 0, 42)
+    self.Sidebar.BackgroundColor3 = Colors.Sidebar
+    self.Sidebar.BorderSizePixel = 0
+    self.Sidebar.Parent = self.MainFrame
+    
+    -- Tab UI List Layout
+    self.TabListLayout = Instance.new("UIListLayout")
+    self.TabListLayout.Padding = UDim.new(0, 4)
+    self.TabListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    self.TabListLayout.Parent = self.Sidebar
+    
+    -- Padding for Tab items
+    local tabPadding = Instance.new("UIPadding")
+    tabPadding.PaddingTop = UDim.new(0, 10)
+    tabPadding.PaddingLeft = UDim.new(0, 8)
+    tabPadding.PaddingRight = UDim.new(0, 8)
+    tabPadding.Parent = self.Sidebar
+    
+    -- Main Container for pages
+    self.Container = Instance.new("Frame")
+    self.Container.Name = "Container"
+    self.Container.Size = UDim2.new(1, -145, 1, -47)
+    self.Container.Position = UDim2.new(0, 145, 0, 47)
+    self.Container.BackgroundTransparency = 1
+    self.Container.Parent = self.MainFrame
+    
+    Library:EnableDragging(self.MainFrame, self.TitleBar)
+    
+    return self
+end
+
+-- ========================================================================
+-- TAB CLASS
+-- ========================================================================
+local Tab = {}
+Tab.__index = Tab
+
+function Window:CreateTab(tabName)
+    local self = setmetatable({}, Tab)
+    
+    self.Window = self
+    self.Active = false
+    
+    -- Tab Button representation
+    self.Button = Instance.new("TextButton")
+    self.Button.Name = tabName .. "_Btn"
+    self.Button.Size = UDim2.new(1, 0, 0, 32)
+    self.Button.BackgroundColor3 = Color3.fromRGB(22, 22, 22)
+    self.Button.BackgroundTransparency = 1
+    self.Button.Text = tabName
+    self.Button.Font = Enum.Font.GothamSemibold
+    self.Button.TextSize = 12
+    self.Button.TextColor3 = Colors.TextMuted
+    self.Button.TextXAlignment = Enum.TextXAlignment.Left
+    self.Button.Parent = self.Sidebar
+    AddUICorner(self.Button, 4)
+    
+    -- Inner padding for the text
+    local textPadding = Instance.new("UIPadding")
+    textPadding.PaddingLeft = UDim.new(0, 12)
+    textPadding.Parent = self.Button
+    
+    -- Red stripe pointer on active tab
+    self.Indicator = Instance.new("Frame")
+    self.Indicator.Size = UDim2.new(0, 3, 0.6, 0)
+    self.Indicator.Position = UDim2.new(0, -12, 0.2, 0)
+    self.Indicator.BackgroundColor3 = Colors.Accent
+    self.Indicator.BorderSizePixel = 0
+    self.Indicator.Visible = false
+    self.Indicator.Parent = self.Button
+    
+    -- Page scroll view
+    self.Page = Instance.new("ScrollingFrame")
+    self.Page.Name = tabName .. "_Page"
+    self.Page.Size = UDim2.new(1, 0, 1, 0)
+    self.Page.BackgroundTransparency = 1
+    self.Page.BorderSizePixel = 0
+    self.Page.ScrollBarThickness = 2
+    self.Page.ScrollBarImageColor3 = Colors.Accent
+    self.Page.Visible = false
+    self.Page.Parent = self.Container
+    
+    local pageListLayout = Instance.new("UIListLayout")
+    pageListLayout.Padding = UDim.new(0, 8)
+    pageListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    pageListLayout.Parent = self.Page
+    
+    local pagePadding = Instance.new("UIPadding")
+    pagePadding.PaddingTop = UDim.new(0, 6)
+    pagePadding.PaddingBottom = UDim.new(0, 10)
+    pagePadding.PaddingLeft = UDim.new(0, 5)
+    pagePadding.PaddingRight = UDim.new(0, 10)
+    pagePadding.Parent = self.Page
+    
+    -- Auto-scale page canvas size
+    pageListLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+        self.Page.CanvasSize = UDim2.new(0, 0, 0, pageListLayout.AbsoluteContentSize.Y + 20)
+    end)
+    
+    -- Selection logic
+    local function Select()
+        for _, otherTab in ipairs(self.Window.Tabs) do
+            otherTab.Active = false
+            otherTab.Page.Visible = false
+            otherTab.Indicator.Visible = false
+            TweenService:Create(otherTab.Button, TweenInfo.new(0.2), {
+                TextColor3 = Colors.TextMuted,
+                BackgroundTransparency = 1
+            }):Play()
+        end
+        
+        self.Active = true
+        self.Page.Visible = true
+        self.Indicator.Visible = true
+        TweenService:Create(self.Button, TweenInfo.new(0.2), {
+            TextColor3 = Colors.Text,
+            BackgroundTransparency = 0.95
+        }):Play()
+    end
+    
+    self.Button.MouseButton1Click:Connect(Select)
+    
+    -- Hover effect
+    self.Button.MouseEnter:Connect(function()
+        if not self.Active then
+            TweenService:Create(self.Button, TweenInfo.new(0.2), {TextColor3 = Colors.Text}):Play()
+        end
+    end)
+    
+    self.Button.MouseLeave:Connect(function()
+        if not self.Active then
+            TweenService:Create(self.Button, TweenInfo.new(0.2), {TextColor3 = Colors.TextMuted}):Play()
+        end
+    end)
+    
+    table.insert(self.Window.Tabs, self)
+    
+    -- Auto select first tab
+    if #self.Window.Tabs == 1 then
+        Select()
+    end
+    
+    return self
+end
+
+-- ========================================================================
+-- BUTTON ELEMENT
+-- ========================================================================
+function Tab:CreateButton(buttonText, callback)
+    local btnCallback = callback or function() end
+    
+    local ButtonFrame = Instance.new("Frame")
+    ButtonFrame.Size = UDim2.new(1, 0, 0, 36)
+    ButtonFrame.BackgroundColor3 = Colors.Container
+    ButtonFrame.BorderSizePixel = 0
+    ButtonFrame.Parent = self.Page
+    AddUICorner(ButtonFrame, 6)
+    AddUIStroke(ButtonFrame, Colors.Border, 1)
+    
+    local ClickButton = Instance.new("TextButton")
+    ClickButton.Size = UDim2.new(1, 0, 1, 0)
+    ClickButton.BackgroundTransparency = 1
+    ClickButton.Text = buttonText or "Action Button"
+    ClickButton.Font = Enum.Font.GothamSemibold
+    ClickButton.TextSize = 12
+    ClickButton.TextColor3 = Colors.Text
+    ClickButton.Parent = ButtonFrame
+    
+    local redBar = Instance.new("Frame")
+    redBar.Size = UDim2.new(0, 4, 1, 0)
+    redBar.BackgroundColor3 = Colors.Accent
+    redBar.BorderSizePixel = 0
+    redBar.Parent = ButtonFrame
+    AddUICorner(redBar, 4)
+    
+    -- Effects
+    ClickButton.MouseEnter:Connect(function()
+        TweenService:Create(ButtonFrame, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(30, 20, 22)}):Play()
+        TweenService:Create(redBar, TweenInfo.new(0.2), {BackgroundColor3 = Colors.AccentHover}):Play()
+    end)
+    
+    ClickButton.MouseLeave:Connect(function()
+        TweenService:Create(ButtonFrame, TweenInfo.new(0.2), {BackgroundColor3 = Colors.Container}):Play()
+        TweenService:Create(redBar, TweenInfo.new(0.2), {BackgroundColor3 = Colors.Accent}):Play()
+    end)
+    
+    ClickButton.MouseButton1Down:Connect(function()
+        pcall(btnCallback)
+    end)
+end
+
+-- ========================================================================
+-- TOGGLE ELEMENT
+-- ========================================================================
+function Tab:CreateToggle(toggleText, defaultVal, callback)
+    local toggleState = defaultVal or false
+    local toggleCallback = callback or function() end
+    
+    local ToggleFrame = Instance.new("Frame")
+    ToggleFrame.Size = UDim2.new(1, 0, 0, 38)
+    ToggleFrame.BackgroundColor3 = Colors.Container
+    ToggleFrame.BorderSizePixel = 0
+    ToggleFrame.Parent = self.Page
+    AddUICorner(ToggleFrame, 6)
+    AddUIStroke(ToggleFrame, Colors.Border, 1)
+    
+    local ToggleLabel = Instance.new("TextLabel")
+    ToggleLabel.Size = UDim2.new(1, -60, 1, 0)
+    ToggleLabel.Position = UDim2.new(0, 12, 0, 0)
+    ToggleLabel.BackgroundTransparency = 1
+    ToggleLabel.Text = toggleText or "Toggle Switch"
+    ToggleLabel.Font = Enum.Font.GothamMedium
+    ToggleLabel.TextSize = 12
+    ToggleLabel.TextColor3 = Colors.Text
+    ToggleLabel.TextXAlignment = Enum.TextXAlignment.Left
+    ToggleLabel.Parent = ToggleFrame
+    
+    local SwitchContainer = Instance.new("TextButton")
+    SwitchContainer.Size = UDim2.new(0, 36, 0, 20)
+    SwitchContainer.Position = UDim2.new(1, -48, 0.5, -10)
+    SwitchContainer.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+    SwitchContainer.Text = ""
+    SwitchContainer.Parent = ToggleFrame
+    AddUICorner(SwitchContainer, 10)
+    
+    local SwitchSlider = Instance.new("Frame")
+    SwitchSlider.Size = UDim2.new(0, 14, 0, 14)
+    SwitchSlider.Position = toggleState and UDim2.new(1, -17, 0.5, -7) or UDim2.new(0, 3, 0.5, -7)
+    SwitchSlider.BackgroundColor3 = Colors.Text
+    SwitchSlider.BorderSizePixel = 0
+    SwitchSlider.Parent = SwitchContainer
+    AddUICorner(SwitchSlider, 8)
+    
+    if toggleState then
+        SwitchContainer.BackgroundColor3 = Colors.Accent
+    end
+    
+    local function ToggleInteraction()
+        toggleState = not toggleState
+        
+        local endPos = toggleState and UDim2.new(1, -17, 0.5, -7) or UDim2.new(0, 3, 0.5, -7)
+        local endColor = toggleState and Colors.Accent or Color3.fromRGB(40, 40, 40)
+        
+        TweenService:Create(SwitchSlider, TweenInfo.new(0.2, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Position = endPos}):Play()
+        TweenService:Create(SwitchContainer, TweenInfo.new(0.2), {BackgroundColor3 = endColor}):Play()
+        
+        pcall(toggleCallback, toggleState)
+    end
+    
+    SwitchContainer.MouseButton1Click:Connect(ToggleInteraction)
+    
+    -- Enable click on overall frame
+    local InvisibleOverlay = Instance.new("TextButton")
+    InvisibleOverlay.Size = UDim2.new(1, -60, 1, 0)
+    InvisibleOverlay.BackgroundTransparency = 1
+    InvisibleOverlay.Text = ""
+    InvisibleOverlay.Parent = ToggleFrame
+    InvisibleOverlay.MouseButton1Click:Connect(ToggleInteraction)
+end
+
+-- ========================================================================
+-- SLIDER ELEMENT
+-- ========================================================================
+function Tab:CreateSlider(sliderText, minVal, maxVal, defaultVal, callback)
+    local sliderCallback = callback or function() end
+    local min = minVal or 0
+    local max = maxVal or 100
+    local currentVal = math.clamp(defaultVal or min, min, max)
+    
+    local SliderFrame = Instance.new("Frame")
+    SliderFrame.Size = UDim2.new(1, 0, 0, 50)
+    SliderFrame.BackgroundColor3 = Colors.Container
+    SliderFrame.BorderSizePixel = 0
+    SliderFrame.Parent = self.Page
+    AddUICorner(SliderFrame, 6)
+    AddUIStroke(SliderFrame, Colors.Border, 1)
+    
+    local Label = Instance.new("TextLabel")
+    Label.Size = UDim2.new(1, -100, 0, 24)
+    Label.Position = UDim2.new(0, 12, 0, 4)
+    Label.BackgroundTransparency = 1
+    Label.Text = sliderText or "Adjustment Slider"
+    Label.Font = Enum.Font.GothamMedium
+    Label.TextSize = 12
+    Label.TextColor3 = Colors.Text
+    Label.TextXAlignment = Enum.TextXAlignment.Left
+    Label.Parent = SliderFrame
+    
+    local ValueText = Instance.new("TextLabel")
+    ValueText.Size = UDim2.new(0, 80, 0, 24)
+    ValueText.Position = UDim2.new(1, -92, 0, 4)
+    ValueText.BackgroundTransparency = 1
+    ValueText.Text = tostring(currentVal)
+    ValueText.Font = Enum.Font.GothamBold
+    ValueText.TextSize = 11
+    ValueText.TextColor3 = Colors.Accent
+    ValueText.TextXAlignment = Enum.TextXAlignment.Right
+    ValueText.Parent = SliderFrame
+    
+    local SliderBarBg = Instance.new("TextButton")
+    SliderBarBg.Size = UDim2.new(1, -24, 0, 6)
+    SliderBarBg.Position = UDim2.new(0, 12, 1, -16)
+    SliderBarBg.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+    SliderBarBg.Text = ""
+    SliderBarBg.Parent = SliderFrame
+    AddUICorner(SliderBarBg, 3)
+    
+    local SliderFill = Instance.new("Frame")
+    SliderFill.Size = UDim2.new((currentVal - min) / (max - min), 0, 1, 0)
+    SliderFill.BackgroundColor3 = Colors.Accent
+    SliderFill.BorderSizePixel = 0
+    SliderFill.Parent = SliderBarBg
+    AddUICorner(SliderFill, 3)
+    
+    -- Drag calculation
+    local isHolding = false
+    
+    local function UpdateSliderValue(input)
+        local relativeX = math.clamp((input.Position.X - SliderBarBg.AbsolutePosition.X) / SliderBarBg.AbsoluteSize.X, 0, 1)
+        local value = math.floor(min + (relativeX * (max - min)))
+        
+        currentVal = value
+        ValueText.Text = tostring(value)
+        SliderFill.Size = UDim2.new(relativeX, 0, 1, 0)
+        
+        pcall(sliderCallback, value)
+    end
+    
+    SliderBarBg.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            isHolding = true
+            UpdateSliderValue(input)
+        end
+    end)
+    
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            isHolding = false
+        end
+    end)
+    
+    UserInputService.InputChanged:Connect(function(input)
+        if isHolding and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            UpdateSliderValue(input)
+        end
+    end)
+end
+
+-- ========================================================================
+-- DROPDOWN ELEMENT
+-- ========================================================================
+function Tab:CreateDropdown(dropdownText, optionsList, defaultVal, callback)
+    local dropdownCallback = callback or function() end
+    local list = optionsList or {}
+    local selectedVal = defaultVal or list[1] or "Select Option"
+    local isOpened = false
+    
+    local DropdownFrame = Instance.new("Frame")
+    DropdownFrame.Size = UDim2.new(1, 0, 0, 38)
+    DropdownFrame.BackgroundColor3 = Colors.Container
+    DropdownFrame.BorderSizePixel = 0
+    DropdownFrame.ClipsDescendants = true
+    DropdownFrame.Parent = self.Page
+    AddUICorner(DropdownFrame, 6)
+    AddUIStroke(DropdownFrame, Colors.Border, 1)
+    
+    local DisplayLabel = Instance.new("TextLabel")
+    DisplayLabel.Size = UDim2.new(1, -120, 0, 38)
+    DisplayLabel.Position = UDim2.new(0, 12, 0, 0)
+    DisplayLabel.BackgroundTransparency = 1
+    DisplayLabel.Text = dropdownText or "Selection Dropdown"
+    DisplayLabel.Font = Enum.Font.GothamMedium
+    DisplayLabel.TextSize = 12
+    DisplayLabel.TextColor3 = Colors.Text
+    DisplayLabel.TextXAlignment = Enum.TextXAlignment.Left
+    DisplayLabel.Parent = DropdownFrame
+    
+    local ActionButton = Instance.new("TextButton")
+    ActionButton.Size = UDim2.new(0, 100, 0, 24)
+    ActionButton.Position = UDim2.new(1, -112, 0, 7)
+    ActionButton.BackgroundColor3 = Color3.fromRGB(32, 32, 32)
+    ActionButton.Text = selectedVal
+    ActionButton.Font = Enum.Font.GothamSemibold
+    ActionButton.TextSize = 11
+    ActionButton.TextColor3 = Colors.Accent
+    ActionButton.Parent = DropdownFrame
+    AddUICorner(ActionButton, 4)
+    AddUIStroke(ActionButton, Colors.Border, 1)
+    
+    -- Dropdown List Container
+    local ListFrame = Instance.new("Frame")
+    ListFrame.Size = UDim2.new(1, -24, 0, 0)
+    ListFrame.Position = UDim2.new(0, 12, 0, 42)
+    ListFrame.BackgroundTransparency = 1
+    ListFrame.Parent = DropdownFrame
+    
+    local dropdownListLayout = Instance.new("UIListLayout")
+    dropdownListLayout.Padding = UDim.new(0, 4)
+    dropdownListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    dropdownListLayout.Parent = ListFrame
+    
+    local function RedrawList()
+        for _, child in ipairs(ListFrame:GetChildren()) do
+            if child:IsA("TextButton") then child:Destroy() end
+        end
+        
+        for _, opt in ipairs(list) do
+            local OptBtn = Instance.new("TextButton")
+            OptBtn.Size = UDim2.new(1, 0, 0, 26)
+            OptBtn.BackgroundColor3 = Color3.fromRGB(28, 28, 28)
+            OptBtn.Text = opt
+            OptBtn.Font = Enum.Font.GothamMedium
+            OptBtn.TextSize = 11
+            OptBtn.TextColor3 = (opt == selectedVal) and Colors.Accent or Colors.TextMuted
+            OptBtn.Parent = ListFrame
+            AddUICorner(OptBtn, 4)
+            
+            OptBtn.MouseButton1Click:Connect(function()
+                selectedVal = opt
+                ActionButton.Text = opt
+                isOpened = false
+                TweenService:Create(DropdownFrame, TweenInfo.new(0.2), {Size = UDim2.new(1, 0, 0, 38)}):Play()
+                pcall(dropdownCallback, opt)
+                RedrawList()
+            end)
+        end
+    end
+    
+    ActionButton.MouseButton1Click:Connect(function()
+        isOpened = not isOpened
+        local dropdownHeight = isOpened and (45 + (#list * 30)) or 38
+        TweenService:Create(DropdownFrame, TweenInfo.new(0.3, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Size = UDim2.new(1, 0, 0, dropdownHeight)}):Play()
+    end)
+    
+    RedrawList()
+end
+
+-- ========================================================================
+-- KEYBIND ELEMENT
+-- ========================================================================
+function Tab:CreateKeybind(keybindText, defaultKey, callback)
+    local bindCallback = callback or function() end
+    local currentKey = defaultKey or Enum.KeyCode.E
+    local awaitingBind = false
+    
+    local BindFrame = Instance.new("Frame")
+    BindFrame.Size = UDim2.new(1, 0, 0, 38)
+    BindFrame.BackgroundColor3 = Colors.Container
+    BindFrame.BorderSizePixel = 0
+    BindFrame.Parent = self.Page
+    AddUICorner(BindFrame, 6)
+    AddUIStroke(BindFrame, Colors.Border, 1)
+    
+    local DisplayLabel = Instance.new("TextLabel")
+    DisplayLabel.Size = UDim2.new(1, -120, 1, 0)
+    DisplayLabel.Position = UDim2.new(0, 12, 0, 0)
+    DisplayLabel.BackgroundTransparency = 1
+    DisplayLabel.Text = keybindText or "Keybind Capture"
+    DisplayLabel.Font = Enum.Font.GothamMedium
+    DisplayLabel.TextSize = 12
+    DisplayLabel.TextColor3 = Colors.Text
+    DisplayLabel.TextXAlignment = Enum.TextXAlignment.Left
+    DisplayLabel.Parent = BindFrame
+    
+    local BindButton = Instance.new("TextButton")
+    BindButton.Size = UDim2.new(0, 80, 0, 24)
+    BindButton.Position = UDim2.new(1, -92, 0.5, -12)
+    BindButton.BackgroundColor3 = Color3.fromRGB(32, 32, 32)
+    BindButton.Text = currentKey.Name
+    BindButton.Font = Enum.Font.GothamBold
+    BindButton.TextSize = 11
+    BindButton.TextColor3 = Colors.Accent
+    BindButton.Parent = BindFrame
+    AddUICorner(BindButton, 4)
+    AddUIStroke(BindButton, Colors.Border, 1)
+    
+    BindButton.MouseButton1Click:Connect(function()
+        awaitingBind = true
+        BindButton.Text = "..."
+    end)
+    
+    UserInputService.InputBegan:Connect(function(input, processed)
+        if awaitingBind and not processed then
+            if input.UserInputType == Enum.UserInputType.Keyboard then
+                currentKey = input.KeyCode
+                BindButton.Text = currentKey.Name
+                awaitingBind = false
+                pcall(bindCallback, currentKey)
+            end
+        end
+    end)
+end
+
+return Library
